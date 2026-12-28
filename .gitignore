@@ -1,0 +1,19 @@
+# Python / Backend
+backend/.venv/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+.vite/
+
+# Generated runtime renders (keep baseline POC renders in blender_poc/renders/*.png)
+blender_poc/renders/generated/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
