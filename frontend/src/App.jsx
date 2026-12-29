@@ -23,7 +23,7 @@ const API_BASE_URL = resolveApiBaseUrl();
 
 const HEALTH_POLL_INTERVAL_MS = 10000;
 const HEALTH_TIMEOUT_MS = 4000;
-const PREVIEW_TIMEOUT_MS = 190000;
+const PREVIEW_TIMEOUT_MS = 120000;
 
 const STATUS_LABELS = {
   connecting: "Connecting",
@@ -510,6 +510,14 @@ export default function App() {
   async function handleGeneratePreview(event) {
     if (event) event.preventDefault();
     if (isRendering) return;
+
+    if (blenderAvailable === false) {
+      setIsRendering(false);
+      setRenderError(
+        "3D preview generation is unavailable on this backend because Blender 4.2 is not installed. Feature extraction (/api/extract) continues to work normally."
+      );
+      return;
+    }
 
     const controller = new AbortController();
     renderAbortRef.current = controller;
@@ -1132,9 +1140,17 @@ export default function App() {
                   )}
 
                   {connectionState === "connected" && blenderAvailable === false && (
-                    <p className="controls-hint is-warning">
-                      Blender 4.2 was not found at the configured backend path.
-                    </p>
+                    <div className="pending-note" role="status">
+                      <strong className="pending-note-title">
+                        3D preview unavailable on this backend
+                      </strong>
+                      <p className="pending-note-body">
+                        Blender 4.2 is not installed on this server
+                        (blender_available: false). Feature extraction still
+                        works; 3D rendering requires running locally with
+                        Blender 4.2.
+                      </p>
+                    </div>
                   )}
 
                   {renderError && (

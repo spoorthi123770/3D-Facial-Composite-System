@@ -263,6 +263,19 @@ export default function CompositeFlow({
             </p>
           )}
 
+        {connectionState === "connected" && blenderAvailable === false && (
+          <div className="pending-note" role="status">
+            <strong className="pending-note-title">
+              3D preview unavailable on this backend
+            </strong>
+            <p className="pending-note-body">
+              Blender 4.2 is not installed on this server (blender_available:
+              false). Feature extraction and attribute editing work normally,
+              while 3D rendering requires running locally with Blender 4.2.
+            </p>
+          </div>
+        )}
+
         <div className="render-handoff-row">
           <div className="render-handoff-meta">
             <span>
