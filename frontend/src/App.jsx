@@ -4,9 +4,15 @@ import GuidedFlow from "./GuidedFlow.jsx";
 import RiddleActivity from "./RiddleActivity.jsx";
 import SampleTests from "./SampleTests.jsx";
 
+const PRODUCTION_API_URL = "https://facial-composite-blender.onrender.com";
+
 function resolveApiBaseUrl() {
   const envUrl = import.meta.env.VITE_API_URL;
-  if (envUrl && envUrl.trim()) {
+  if (
+    envUrl &&
+    envUrl.trim() &&
+    !envUrl.includes("facial-composite-backend-wato.onrender.com")
+  ) {
     return envUrl.trim().replace(/\/$/, "");
   }
   if (
@@ -14,7 +20,7 @@ function resolveApiBaseUrl() {
     window.location.hostname !== "localhost" &&
     window.location.hostname !== "127.0.0.1"
   ) {
-    return "https://facial-composite-blender.onrender.com";
+    return PRODUCTION_API_URL;
   }
   return "http://127.0.0.1:8000";
 }
