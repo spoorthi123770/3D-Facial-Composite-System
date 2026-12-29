@@ -1084,6 +1084,71 @@ body,
     monospace;
 }
 
+.saved-card-static {
+  cursor: default;
+}
+
+.saved-recall {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+.saved-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.saved-action-btn {
+  flex: 1;
+  padding: 6px 10px;
+  font-size: 0.76rem;
+}
+
+.section-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.success-banner {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background-color: rgba(20, 184, 166, 0.12);
+  border: 1px solid var(--teal-border);
+}
+
+.success-message {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--teal);
+}
+
+.danger-btn {
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  background-color: rgba(239, 68, 68, 0.1);
+  color: #fca5a5;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.danger-btn:hover:not(:disabled) {
+  background-color: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.6);
+}
+
+.danger-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 /* Description extraction & editable attribute groups */
 .extract-summary-pill {
   display: inline-flex;

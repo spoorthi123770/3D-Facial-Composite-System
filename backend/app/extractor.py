@@ -206,6 +206,7 @@ ATTRIBUTE_SCHEMA: List[Dict[str, Any]] = [
             "curly",
             "wavy",
             "straight",
+            "braided",
             "ponytail",
             "bun",
             "bald",
@@ -235,6 +236,10 @@ ATTRIBUTE_SCHEMA: List[Dict[str, Any]] = [
 ]
 
 SCHEMA_BY_KEY: Dict[str, Dict[str, Any]] = {item["key"]: item for item in ATTRIBUTE_SCHEMA}
+
+_NON_HAIR_NOUN = r"(?!eyes\b|eyebrows?\b|brows?\b|skin\b|face\b|nose\b|lips\b|mouth\b|ears?\b)"
+_HAIR_PRE = rf"(?:\s*[,/]?\s*{_NON_HAIR_NOUN}\w+){{0,4}}\s+(?<!facial\s)hair\b"
+_HAIR_POST = rf"\b(?<!facial\s)hair\b(?:\s+(?:is|was|are|looks|appears|tied|styled|worn))?(?:\s*[,/]?\s*{_NON_HAIR_NOUN}\w+){{0,4}}\s+"
 
 EXTRACTION_RULES: List[Tuple[str, str, re.Pattern[str]]] = [
     # Presentation / gender
@@ -297,25 +302,26 @@ EXTRACTION_RULES: List[Tuple[str, str, re.Pattern[str]]] = [
     # Hair style (specific styles first)
     ("hair_style", "bald", re.compile(r"\b(bald|shaved head|no hair|hairless)\b", re.I)),
     ("hair_style", "ponytail", re.compile(r"\b(ponytail|pony tail)\b", re.I)),
+    ("hair_style", "braided", re.compile(rf"\b(braided|braids|braid)\b{_HAIR_PRE}|{_HAIR_POST}\b(braided|braids)\b|\b(braided|braids)\b", re.I)),
     ("hair_style", "bun", re.compile(r"\b(hair bun|top knot|topknot|messy bun|in a bun|bun)\b", re.I)),
-    ("hair_style", "curly", re.compile(r"\b(curly|afro|coily)\b(?:\s+\w+){0,2}\s+hair\b|\b(curly|afro)\b", re.I)),
-    ("hair_style", "wavy", re.compile(r"\b(wavy)\b(?:\s+\w+){0,2}\s+hair\b|\b(wavy)\b", re.I)),
-    ("hair_style", "straight", re.compile(r"\b(straight|sleek)\b(?:\s+\w+){0,2}\s+hair\b", re.I)),
-    ("hair_style", "short", re.compile(r"\b(short|cropped)\b(?:\s+\w+){0,2}\s+hair\b|\b(buzz cut|crew cut)\b", re.I)),
-    ("hair_style", "medium", re.compile(r"\b(medium|medium-length|shoulder-length)\b(?:\s+\w+){0,2}\s+hair\b|\b(bob cut|bob)\b", re.I)),
-    ("hair_style", "long", re.compile(r"\b(long|flowing|waist-length)\b(?:\s+\w+){0,2}\s+hair\b", re.I)),
+    ("hair_style", "curly", re.compile(rf"\b(curly|afro|coily)\b{_HAIR_PRE}|{_HAIR_POST}\b(curly|afro|coily)\b|\b(curly|afro)\b", re.I)),
+    ("hair_style", "wavy", re.compile(rf"\b(wavy)\b{_HAIR_PRE}|{_HAIR_POST}\b(wavy)\b|\b(wavy)\b", re.I)),
+    ("hair_style", "straight", re.compile(rf"\b(straight|sleek)\b{_HAIR_PRE}|{_HAIR_POST}\b(straight|sleek)\b", re.I)),
+    ("hair_style", "short", re.compile(rf"\b(short|cropped)\b{_HAIR_PRE}|{_HAIR_POST}\b(short|cropped)\b|\b(buzz\s?cut|crew\s?cut)\b", re.I)),
+    ("hair_style", "medium", re.compile(rf"\b(medium|medium-length|shoulder-length|shoulder length)\b{_HAIR_PRE}|{_HAIR_POST}\b(medium|medium-length|shoulder-length|shoulder length)\b|\b(bob cut|bob)\b", re.I)),
+    ("hair_style", "long", re.compile(rf"\b(long|flowing|waist-length)\b{_HAIR_PRE}|{_HAIR_POST}\b(long|flowing|waist-length)\b", re.I)),
     # Hair length
-    ("hair_length", "bald", re.compile(r"\b(bald|shaved head|no hair)\b", re.I)),
-    ("hair_length", "short", re.compile(r"\b(short|cropped)\b(?:\s+\w+){0,2}\s+hair\b|\b(buzz cut|crew cut)\b", re.I)),
-    ("hair_length", "medium", re.compile(r"\b(medium|medium-length|shoulder-length)\b(?:\s+\w+){0,2}\s+hair\b|\b(bob cut)\b", re.I)),
-    ("hair_length", "long", re.compile(r"\b(long|waist-length|flowing)\b(?:\s+\w+){0,2}\s+hair\b", re.I)),
+    ("hair_length", "bald", re.compile(r"\b(bald|shaved head|no hair|hairless)\b", re.I)),
+    ("hair_length", "short", re.compile(rf"\b(short|cropped)\b{_HAIR_PRE}|{_HAIR_POST}\b(short|cropped)\b|\b(buzz\s?cut|crew\s?cut)\b", re.I)),
+    ("hair_length", "medium", re.compile(rf"\b(medium|medium-length|shoulder-length|shoulder length)\b{_HAIR_PRE}|{_HAIR_POST}\b(medium|medium-length|shoulder-length|shoulder length)\b|\b(bob cut)\b", re.I)),
+    ("hair_length", "long", re.compile(rf"\b(long|waist-length|flowing)\b{_HAIR_PRE}|{_HAIR_POST}\b(long|waist-length|flowing)\b", re.I)),
     # Hair color
-    ("hair_color", "dark_brown", re.compile(r"\b(dark brown|dark|espresso|chestnut)\b(?:\s+\w+){0,2}\s+hair\b|\bbrunette\b", re.I)),
-    ("hair_color", "black", re.compile(r"\b(black|jet black|ebony|raven)\b(?:\s+\w+){0,2}\s+hair\b", re.I)),
-    ("hair_color", "brown", re.compile(r"\b(brown|light brown|auburn brown)\b(?:\s+\w+){0,2}\s+hair\b", re.I)),
-    ("hair_color", "blonde", re.compile(r"\b(blonde|blond|golden|platinum)\b(?:\s+\w+){0,2}\s+hair\b|\b(blonde|blond)\b", re.I)),
-    ("hair_color", "red", re.compile(r"\b(red|ginger|auburn|copper)\b(?:\s+\w+){0,2}\s+hair\b|\bredhead\b", re.I)),
-    ("hair_color", "grey", re.compile(r"\b(grey|gray|silver|white|salt and pepper)\b(?:\s+\w+){0,2}\s+hair\b", re.I)),
+    ("hair_color", "dark_brown", re.compile(rf"\b(dark brown|dark|espresso|chestnut)\b{_HAIR_PRE}|{_HAIR_POST}\b(dark brown|espresso|chestnut)\b|\bbrunette\b", re.I)),
+    ("hair_color", "black", re.compile(rf"\b(black|jet black|ebony|raven)\b{_HAIR_PRE}|{_HAIR_POST}\b(black|jet black|ebony|raven)\b", re.I)),
+    ("hair_color", "brown", re.compile(rf"\b(brown|light brown|auburn brown)\b{_HAIR_PRE}|{_HAIR_POST}\b(brown|light brown|auburn brown)\b", re.I)),
+    ("hair_color", "blonde", re.compile(rf"\b(blonde|blond|golden|platinum)\b{_HAIR_PRE}|{_HAIR_POST}\b(blonde|blond|golden|platinum)\b|\b(blonde|blond)\b", re.I)),
+    ("hair_color", "red", re.compile(rf"\b(red|ginger|auburn|copper)\b{_HAIR_PRE}|{_HAIR_POST}\b(red|ginger|auburn|copper)\b|\bredhead\b", re.I)),
+    ("hair_color", "grey", re.compile(rf"\b(grey|gray|silver|white|salt and pepper)\b{_HAIR_PRE}|{_HAIR_POST}\b(grey|gray|silver|white|salt and pepper)\b", re.I)),
 ]
 
 NEGATION_RE = re.compile(r"\b(no|not|never|didn'?t|did not|wasn'?t|was not|hardly|without)\b", re.I)

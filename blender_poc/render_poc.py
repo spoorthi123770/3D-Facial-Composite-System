@@ -94,6 +94,7 @@ HAIR_STYLE_ASSET_MAP: dict[str, str | None] = {
     "long": "Long01",
     "curly": "Afro01",
     "straight": "Bob02",
+    "braided": "Braid01",
     "ponytail": "Ponytail01",
     "bun": "Ponytail01",
 }
@@ -208,6 +209,7 @@ def parse_args() -> argparse.Namespace:
             "curly",
             "wavy",
             "straight",
+            "braided",
             "ponytail",
             "bun",
             "bald",
@@ -641,7 +643,7 @@ def add_fitted_hair(
     subdiv_levels: int = 1,
 ) -> str | None:
     """Attach the matching MPFB hair mesh asset fitted to the head."""
-    if hair_style == "bald" or (hair_style == "unspecified" and hair_length == "bald"):
+    if hair_style == "bald" or hair_length == "bald":
         return None
 
     label = None
@@ -653,8 +655,8 @@ def add_fitted_hair(
         label = HAIR_STYLE_ASSET_MAP.get(hair_style)
     elif hair_length != "unspecified":
         label = HAIR_LENGTH_ASSET_MAP.get(hair_length)
-    elif hair_color != "unspecified":
-        # Color-only hair description (e.g. "brown hair"): attach neutral Short01 so color is visible.
+    else:
+        # Unspecified hair defaults to Short01 unless bald was explicitly requested.
         label = "Short01"
 
     if not label:

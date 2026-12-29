@@ -103,12 +103,13 @@ const SKIN_TONE_OPTIONS = [
 ];
 
 const HAIR_STYLE_OPTIONS = [
-  { value: "unspecified", label: "No Hair (Unspecified)" },
+  { value: "unspecified", label: "Default (Short)" },
   { value: "short", label: "Short" },
   { value: "medium", label: "Medium (Bob)" },
   { value: "long", label: "Long" },
   { value: "curly", label: "Curly" },
   { value: "straight", label: "Straight" },
+  { value: "braided", label: "Braided" },
   { value: "ponytail", label: "Ponytail" },
   { value: "bald", label: "Bald" },
   { value: "wavy", label: "Wavy (Closest by length)" },
@@ -269,6 +270,12 @@ export default function App() {
   const [renderError, setRenderError] = useState("");
   const [preview, setPreview] = useState(null);
   const [sessionRenders, setSessionRenders] = useState([]);
+  const [savedComposites, setSavedComposites] = useState([]);
+  const [isLoadingSaved, setIsLoadingSaved] = useState(false);
+  const [savedError, setSavedError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveStatus, setSaveStatus] = useState({ type: "", message: "" });
+  const [deletingId, setDeletingId] = useState("");
   const renderAbortRef = useRef(null);
 
   useEffect(() => {
@@ -445,9 +452,31 @@ export default function App() {
           normalized.eyebrow_thickness?.value || "unspecified"
         );
         setSkinTone(normalized.skin_tone?.value || "medium");
-        setHairStyle(normalized.hair_style?.value || "unspecified");
-        setHairLength(normalized.hair_length?.value || "unspecified");
-        setHairColor(normalized.hair_color?.value || "unspecified");
+        const extractedHairStyle = normalized.hair_style?.value || "unspecified";
+        const extractedHairLength = normalized.hair_length?.value || "unspecified";
+        const extractedHairColor = normalized.hair_color?.value || "unspecified";
+        const isExplicitlyBald =
+          extractedHairStyle === "bald" || extractedHairLength === "bald";
+
+        setHairStyle(
+          isExplicitlyBald
+            ? "bald"
+            : extractedHairStyle !== "unspecified"
+              ? extractedHairStyle
+              : extractedHairLength !== "unspecified"
+                ? extractedHairLength
+                : "short"
+        );
+        setHairLength(
+          isExplicitlyBald
+            ? "bald"
+            : extractedHairLength !== "unspecified"
+              ? extractedHairLength
+              : "unspecified"
+        );
+        setHairColor(
+          extractedHairColor !== "unspecified" ? extractedHairColor : "dark_brown"
+        );
       }
       setExtractedKeys(Array.isArray(data.extracted_keys) ? data.extracted_keys : []);
       setHasExtracted(true);
@@ -592,6 +621,7 @@ export default function App() {
         renderSeconds: data.render_seconds,
       };
       setPreview(item);
+      setSaveStatus({ type: "", message: "" });
       setSessionRenders((prev) => [item, ...prev]);
     } catch (err) {
       const fallback = "Could not connect to the backend to generate a preview.";
@@ -610,6 +640,182 @@ export default function App() {
       window.clearTimeout(timeoutId);
       renderAbortRef.current = null;
       setIsRendering(false);
+    }
+  }
+
+  async function fetchSavedComposites() {
+    setIsLoadingSaved(true);
+    setSavedError("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/composites`, {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.detail || `Failed to load saved composites (HTTP ${response.status}).`);
+      }
+      setSavedComposites(Array.isArray(data.composites) ? data.composites : []);
+    } catch (err) {
+      setSavedError(
+        err instanceof Error && err.message
+          ? err.message
+          : "Could not load saved composites from the backend."
+      );
+    } finally {
+      setIsLoadingSaved(false);
+    }
+  }
+
+  useEffect(() => {
+    if (connectionState === "connected") {
+      fetchSavedComposites();
+    }
+  }, [connectionState]);
+
+  useEffect(() => {
+    if (connectionState === "connected" && activePage === "saved") {
+      fetchSavedComposites();
+    }
+  }, [activePage]);
+
+  async function handleSaveComposite() {
+    if (!preview || !preview.filename || isSaving) {
+      return;
+    }
+    if (connectionState !== "connected") {
+      setSaveStatus({
+        type: "error",
+        message: "Backend is not connected. Start or reconnect the backend before saving.",
+      });
+      return;
+    }
+
+    setIsSaving(true);
+    setSaveStatus({ type: "", message: "" });
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/composites`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          filename: preview.filename,
+          recall_text: recallText,
+          attributes,
+          certainty,
+          render_params: {
+            nose_width: preview.noseWidth ?? noseWidth,
+            jaw_width: preview.jawWidth ?? jawWidth,
+            perceived_gender: preview.perceivedGender || perceivedGender,
+            face_shape: preview.faceShape || faceShape,
+            face_length: preview.faceLength || faceLength,
+            eyebrow_thickness: preview.eyebrowThickness || eyebrowThickness,
+            skin_tone: preview.skinTone || skinTone,
+            hair_style: preview.hairStyle || hairStyle,
+            hair_length: preview.hairLength || hairLength,
+            hair_color: preview.hairColor || hairColor,
+            render_seconds: preview.renderSeconds ?? null,
+          },
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.detail || `Failed to save composite (HTTP ${response.status}).`);
+      }
+
+      setSavedComposites((prev) => [data, ...prev.filter((item) => item.id !== data.id)]);
+      setSaveStatus({
+        type: "success",
+        message: "Composite saved.",
+      });
+    } catch (err) {
+      setSaveStatus({
+        type: "error",
+        message:
+          err instanceof Error && err.message
+            ? err.message
+            : "Could not save composite to the backend.",
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  function handleOpenSavedComposite(item) {
+    const params = item.render_params || {};
+    const savedAttrs = item.attributes || {};
+    const nextNose = typeof params.nose_width === "number" ? params.nose_width : 0;
+    const nextJaw = typeof params.jaw_width === "number" ? params.jaw_width : 0;
+    const nextGender = params.perceived_gender || savedAttrs.perceived_gender || "unspecified";
+    const nextFaceShape = params.face_shape || savedAttrs.face_shape || "unspecified";
+    const nextFaceLength = params.face_length || savedAttrs.face_length || "unspecified";
+    const nextEyebrows = params.eyebrow_thickness || savedAttrs.eyebrow_thickness || "unspecified";
+    const nextSkinTone = params.skin_tone || savedAttrs.skin_tone || "medium";
+    const nextHairStyle = params.hair_style || savedAttrs.hair_style || "unspecified";
+    const nextHairLength = params.hair_length || savedAttrs.hair_length || "unspecified";
+    const nextHairColor = params.hair_color || savedAttrs.hair_color || "unspecified";
+
+    setRecallText(item.recall_text || "");
+    if (savedAttrs && typeof savedAttrs === "object") {
+      setAttributes((prev) => ({ ...prev, ...savedAttrs }));
+    }
+    if (item.certainty && typeof item.certainty === "object") {
+      setCertainty((prev) => ({ ...prev, ...item.certainty }));
+    }
+    setNoseWidth(nextNose);
+    setJawWidth(nextJaw);
+    setPerceivedGender(nextGender);
+    setFaceShape(nextFaceShape);
+    setFaceLength(nextFaceLength);
+    setEyebrowThickness(nextEyebrows);
+    setSkinTone(nextSkinTone);
+    setHairStyle(nextHairStyle);
+    setHairLength(nextHairLength);
+    setHairColor(nextHairColor);
+    setRenderError("");
+    setSaveStatus({ type: "", message: "" });
+    setPreview({
+      url: `${API_BASE_URL}${item.image_url}`,
+      filename: item.filename || `${item.id}.png`,
+      noseWidth: nextNose,
+      jawWidth: nextJaw,
+      perceivedGender: nextGender,
+      faceShape: nextFaceShape,
+      faceLength: nextFaceLength,
+      eyebrowThickness: nextEyebrows,
+      skinTone: nextSkinTone,
+      hairStyle: nextHairStyle,
+      hairLength: nextHairLength,
+      hairColor: nextHairColor,
+      renderSeconds: params.render_seconds ?? "—",
+    });
+    setActivePage("preview");
+  }
+
+  async function handleDeleteComposite(compositeId) {
+    if (!compositeId || deletingId) {
+      return;
+    }
+    setDeletingId(compositeId);
+    setSavedError("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/composites/${encodeURIComponent(compositeId)}`, {
+        method: "DELETE",
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.detail || `Failed to delete composite (HTTP ${response.status}).`);
+      }
+      setSavedComposites((prev) => prev.filter((item) => item.id !== compositeId));
+    } catch (err) {
+      setSavedError(
+        err instanceof Error && err.message
+          ? err.message
+          : "Could not delete saved composite."
+      );
+    } finally {
+      setDeletingId("");
     }
   }
 
@@ -1123,6 +1329,27 @@ export default function App() {
                     type="button"
                     className="secondary-btn"
                     style={{ width: "100%" }}
+                    onClick={handleSaveComposite}
+                    disabled={!preview || !preview.filename || isSaving || connectionState !== "connected"}
+                  >
+                    {isSaving ? "Saving…" : "Save Composite"}
+                  </button>
+
+                  {saveStatus.message && (
+                    <div
+                      className={saveStatus.type === "error" ? "error-banner" : "success-banner"}
+                      role={saveStatus.type === "error" ? "alert" : "status"}
+                    >
+                      <p className={saveStatus.type === "error" ? "error-message" : "success-message"}>
+                        {saveStatus.message}
+                      </p>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    style={{ width: "100%" }}
                     onClick={() => setActivePage("new-composite")}
                   >
                     Edit Description &amp; Attributes
@@ -1383,17 +1610,101 @@ export default function App() {
           {activePage === "saved" && (
             <div className="page-stack">
               <div className="section-card">
-                <h2 className="section-title">Session Previews</h2>
-                <p className="section-subtitle">
-                  Persistent saved-composite storage is not connected yet. Only
-                  previews generated during this browser session appear here.
-                </p>
+                <div className="section-header-row">
+                  <div>
+                    <h2 className="section-title">Saved Composites</h2>
+                    <p className="section-subtitle">
+                      Composites saved to the backend SQLite database remain available across browser refreshes. On Render without a persistent disk, local container storage resets on redeploy or restart.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={fetchSavedComposites}
+                    disabled={isLoadingSaved || connectionState !== "connected"}
+                  >
+                    {isLoadingSaved ? "Refreshing…" : "Refresh"}
+                  </button>
+                </div>
 
-                {sessionRenders.length === 0 ? (
+                {savedError && (
+                  <div className="error-banner" role="alert" style={{ marginBottom: "12px" }}>
+                    <strong className="error-title">Saved composites error</strong>
+                    <p className="error-message">{savedError}</p>
+                  </div>
+                )}
+
+                {isLoadingSaved && savedComposites.length === 0 ? (
+                  <div className="inline-empty">Loading saved composites…</div>
+                ) : savedComposites.length === 0 ? (
                   <div className="inline-empty">
-                    No previews generated in this session yet.
+                    No composites saved yet. Generate a preview and click Save Composite to store it here.
                   </div>
                 ) : (
+                  <div className="saved-grid">
+                    {savedComposites.map((item) => {
+                      const params = item.render_params || {};
+                      const skin = params.skin_tone || item.attributes?.skin_tone || "medium";
+                      const hairStyleVal = params.hair_style || item.attributes?.hair_style || "unspecified";
+                      const hairLengthVal = params.hair_length || item.attributes?.hair_length || "unspecified";
+                      const hairColorVal = params.hair_color || item.attributes?.hair_color || "unspecified";
+                      const noseVal = typeof params.nose_width === "number" ? params.nose_width.toFixed(2) : "0.00";
+                      const jawVal = typeof params.jaw_width === "number" ? params.jaw_width.toFixed(2) : "0.00";
+                      const createdLabel = item.created_at
+                        ? new Date(item.created_at).toLocaleString()
+                        : "Unknown date";
+                      const recallSnippet = item.recall_text
+                        ? item.recall_text.length > 90
+                          ? `${item.recall_text.slice(0, 90)}…`
+                          : item.recall_text
+                        : "No recall description recorded.";
+
+                      return (
+                        <div key={item.id} className="saved-card saved-card-static">
+                          <img
+                            src={`${API_BASE_URL}${item.image_url}`}
+                            alt={`Saved composite ${item.id}`}
+                            className="saved-thumb"
+                          />
+                          <span className="saved-time">{createdLabel}</span>
+                          <p className="saved-recall">{recallSnippet}</p>
+                          <span className="saved-meta">
+                            Skin {skin} · {hairStyleVal !== "unspecified" ? hairStyleVal : hairLengthVal}
+                            {hairColorVal !== "unspecified" ? ` (${hairColorVal})` : ""}
+                          </span>
+                          <span className="saved-time">
+                            Nose {noseVal} · Jaw {jawVal}
+                          </span>
+                          <div className="saved-actions">
+                            <button
+                              type="button"
+                              className="secondary-btn saved-action-btn"
+                              onClick={() => handleOpenSavedComposite(item)}
+                            >
+                              Open
+                            </button>
+                            <button
+                              type="button"
+                              className="danger-btn saved-action-btn"
+                              onClick={() => handleDeleteComposite(item.id)}
+                              disabled={deletingId === item.id}
+                            >
+                              {deletingId === item.id ? "Deleting…" : "Delete"}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {sessionRenders.length > 0 && (
+                <div className="section-card">
+                  <h2 className="section-title">Current Session Previews</h2>
+                  <p className="section-subtitle">
+                    Unsaved previews generated during this browser session.
+                  </p>
                   <div className="saved-grid">
                     {sessionRenders.map((item) => (
                       <button
@@ -1402,6 +1713,7 @@ export default function App() {
                         className="saved-card"
                         onClick={() => {
                           setPreview(item);
+                          setSaveStatus({ type: "", message: "" });
                           setNoseWidth(item.noseWidth);
                           setJawWidth(item.jawWidth);
                           setPerceivedGender(item.perceivedGender || "unspecified");
@@ -1426,8 +1738,8 @@ export default function App() {
                       </button>
                     ))}
                   </div>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           )}
 

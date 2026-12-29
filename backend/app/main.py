@@ -1,17 +1,27 @@
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import threading
 import time
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
+from app.db import (
+    delete_composite,
+    get_composite_image,
+    init_db,
+    list_composites,
+    save_composite,
+)
 from app.extractor import ATTRIBUTE_SCHEMA, extract_features_from_text
 
 DEFAULT_WINDOWS_BLENDER_PATH = r"C:\Program Files\Blender Foundation\Blender 4.2\blender.exe"
@@ -86,9 +96,17 @@ ALLOWED_ORIGINS = (
 
 _render_lock = threading.Lock()
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    init_db()
+    yield
+
+
 app = FastAPI(
     title="Facial Composite API",
     version="0.2.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -96,7 +114,7 @@ app.add_middleware(
     allow_origins=ALLOWED_ORIGINS,
     allow_origin_regex=r"^https://[a-zA-Z0-9-]+\.onrender\.com$",
     allow_credentials=False,
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["*"],
 )
 
@@ -109,7 +127,7 @@ VALID_FACE_LENGTHS = {"unspecified", "short", "average", "long"}
 VALID_EYEBROW_THICKNESS = {"unspecified", "thin", "average", "thick"}
 VALID_SKIN_TONES = {"light", "medium", "tan", "deep"}
 VALID_HAIR_STYLES = {
-    "unspecified", "short", "medium", "long", "curly", "wavy", "straight", "ponytail", "bun", "bald"
+    "unspecified", "short", "medium", "long", "curly", "wavy", "straight", "braided", "ponytail", "bun", "bald"
 }
 VALID_HAIR_LENGTHS = {"unspecified", "short", "medium", "long", "bald"}
 VALID_HAIR_COLORS = {"unspecified", "black", "dark_brown", "brown", "blonde", "red", "grey"}
@@ -130,6 +148,14 @@ class PreviewRequest(BaseModel):
 
 class ExtractRequest(BaseModel):
     description: str = Field(default="", max_length=5000)
+
+
+class SaveCompositeRequest(BaseModel):
+    filename: str = Field(min_length=1, max_length=128)
+    recall_text: str = Field(default="", max_length=5000)
+    attributes: dict[str, Any] = Field(default_factory=dict)
+    certainty: dict[str, Any] = Field(default_factory=dict)
+    render_params: dict[str, Any] = Field(default_factory=dict)
 
 
 @app.get("/health")
@@ -355,3 +381,100 @@ def get_preview_image(filename: str) -> FileResponse:
         filename=filename,
         headers={"Cache-Control": "no-store"},
     )
+
+
+COMPOSITE_ID_RE = re.compile(r"^[0-9a-f]{12}$")
+
+
+@app.post("/api/composites")
+def create_saved_composite(payload: SaveCompositeRequest) -> dict[str, Any]:
+    if not PREVIEW_FILENAME_RE.match(payload.filename):
+        raise HTTPException(status_code=400, detail="Invalid preview filename.")
+
+    file_path = (GENERATED_RENDERS_DIR / payload.filename).resolve()
+    if file_path.parent != GENERATED_RENDERS_DIR.resolve() or not file_path.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="Preview image was not found on the server. Please regenerate the preview before saving.",
+        )
+
+    image_bytes = file_path.read_bytes()
+    if not image_bytes:
+        raise HTTPException(
+            status_code=400,
+            detail="Preview image file is empty and cannot be saved.",
+        )
+
+    try:
+        init_db()
+        record = save_composite(
+            recall_text=payload.recall_text,
+            attributes=payload.attributes,
+            certainty=payload.certainty,
+            render_params=payload.render_params,
+            filename=payload.filename,
+            image_bytes=image_bytes,
+        )
+    except sqlite3.Error as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to save composite to database: {exc}",
+        ) from exc
+
+    return record
+
+
+@app.get("/api/composites")
+def get_saved_composites(response: Response) -> dict[str, Any]:
+    try:
+        init_db()
+        items = list_composites()
+    except sqlite3.Error as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to load saved composites from database: {exc}",
+        ) from exc
+    response.headers["Cache-Control"] = "no-store"
+    return {"composites": items}
+
+
+@app.get("/api/composites/{composite_id}/image")
+def get_saved_composite_image(composite_id: str) -> Response:
+    if not COMPOSITE_ID_RE.match(composite_id):
+        raise HTTPException(status_code=400, detail="Invalid composite ID.")
+
+    try:
+        image_bytes = get_composite_image(composite_id)
+    except sqlite3.Error as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to read composite image from database: {exc}",
+        ) from exc
+
+    if not image_bytes:
+        raise HTTPException(status_code=404, detail="Saved composite image not found.")
+
+    return Response(
+        content=image_bytes,
+        media_type="image/png",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.delete("/api/composites/{composite_id}")
+def remove_saved_composite(composite_id: str) -> dict[str, Any]:
+    if not COMPOSITE_ID_RE.match(composite_id):
+        raise HTTPException(status_code=400, detail="Invalid composite ID.")
+
+    try:
+        deleted = delete_composite(composite_id)
+    except sqlite3.Error as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to delete composite from database: {exc}",
+        ) from exc
+
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Saved composite not found.")
+
+    return {"deleted": True, "id": composite_id}
