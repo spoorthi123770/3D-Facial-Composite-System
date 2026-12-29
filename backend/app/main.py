@@ -1,5 +1,6 @@
 import os
 import re
+import shutil
 import subprocess
 import threading
 import time
@@ -13,7 +14,12 @@ from pydantic import BaseModel, Field
 
 from app.extractor import ATTRIBUTE_SCHEMA, extract_features_from_text
 
-DEFAULT_BLENDER_PATH = r"C:\Program Files\Blender Foundation\Blender 4.2\blender.exe"
+DEFAULT_WINDOWS_BLENDER_PATH = r"C:\Program Files\Blender Foundation\Blender 4.2\blender.exe"
+DEFAULT_BLENDER_PATH = (
+    DEFAULT_WINDOWS_BLENDER_PATH
+    if os.name == "nt"
+    else (shutil.which("blender") or "/opt/blender/blender")
+)
 BLENDER_PATH = os.getenv("BLENDER_PATH", DEFAULT_BLENDER_PATH)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -21,6 +27,8 @@ RENDER_SCRIPT_PATH = PROJECT_ROOT / "blender_poc" / "render_poc.py"
 GENERATED_RENDERS_DIR = PROJECT_ROOT / "blender_poc" / "renders" / "generated"
 
 RENDER_TIMEOUT_SECONDS = int(os.getenv("BLENDER_RENDER_TIMEOUT", "180"))
+BLENDER_RESOLUTION = max(256, min(1024, int(os.getenv("BLENDER_RESOLUTION", "768"))))
+BLENDER_SAMPLES = max(8, min(128, int(os.getenv("BLENDER_SAMPLES", "24"))))
 PREVIEW_FILENAME_RE = re.compile(r"^preview_[0-9a-f]{12}\.png$")
 
 DEFAULT_CORS_ORIGINS = [
@@ -91,6 +99,8 @@ def health_check() -> dict[str, object]:
         "status": "ok",
         "service": "facial-composite-api",
         "blender_available": Path(BLENDER_PATH).is_file(),
+        "blender_resolution": BLENDER_RESOLUTION,
+        "blender_samples": BLENDER_SAMPLES,
     }
 
 
@@ -211,6 +221,10 @@ def generate_preview(payload: PreviewRequest) -> dict[str, object]:
             payload.hair_length,
             "--hair-color",
             payload.hair_color,
+            "--resolution",
+            str(BLENDER_RESOLUTION),
+            "--samples",
+            str(BLENDER_SAMPLES),
             "--with-eyes",
             "--output",
             str(output_path),
