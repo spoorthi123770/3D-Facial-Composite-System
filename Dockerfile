@@ -4,8 +4,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     HOME=/root \
     BLENDER_PATH=/opt/blender/blender \
-    BLENDER_RESOLUTION=512 \
-    BLENDER_SAMPLES=16 \
+    BLENDER_RESOLUTION=384 \
+    BLENDER_SAMPLES=12 \
+    BLENDER_SUBSURF=0 \
+    BLENDER_ASSET_SUBDIV=0 \
+    BLENDER_DENOISE=0 \
+    BLENDER_THREADS=1 \
+    BLENDER_TEXTURE_LIMIT=256 \
     BLENDER_RENDER_TIMEOUT=180
 
 # 1. Runtime libraries required by headless Blender 4.2 Linux x64 + download/extract tools

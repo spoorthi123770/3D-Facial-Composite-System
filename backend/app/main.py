@@ -26,9 +26,48 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 RENDER_SCRIPT_PATH = PROJECT_ROOT / "blender_poc" / "render_poc.py"
 GENERATED_RENDERS_DIR = PROJECT_ROOT / "blender_poc" / "renders" / "generated"
 
-RENDER_TIMEOUT_SECONDS = int(os.getenv("BLENDER_RENDER_TIMEOUT", "180"))
-BLENDER_RESOLUTION = max(256, min(1024, int(os.getenv("BLENDER_RESOLUTION", "768"))))
-BLENDER_SAMPLES = max(8, min(128, int(os.getenv("BLENDER_SAMPLES", "24"))))
+def _parse_int_env(name: str, default: int, min_val: int, max_val: int) -> int:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        parsed = int(raw.strip())
+    except ValueError:
+        return default
+    return max(min_val, min(max_val, parsed))
+
+
+def _parse_bool_env(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    val = raw.strip().lower()
+    if val in {"1", "true", "yes", "on"}:
+        return True
+    if val in {"0", "false", "no", "off"}:
+        return False
+    return default
+
+
+VALID_TEXTURE_LIMITS = {"OFF", "128", "256", "512", "1024", "2048", "4096", "8192"}
+
+
+def _parse_texture_limit_env(name: str, default: str) -> str:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    candidate = raw.strip().upper()
+    return candidate if candidate in VALID_TEXTURE_LIMITS else default
+
+
+RENDER_TIMEOUT_SECONDS = _parse_int_env("BLENDER_RENDER_TIMEOUT", 180, 30, 600)
+BLENDER_RESOLUTION = _parse_int_env("BLENDER_RESOLUTION", 768, 256, 1024)
+BLENDER_SAMPLES = _parse_int_env("BLENDER_SAMPLES", 24, 8, 128)
+BLENDER_SUBSURF = _parse_int_env("BLENDER_SUBSURF", 2, 0, 3)
+BLENDER_ASSET_SUBDIV = _parse_int_env("BLENDER_ASSET_SUBDIV", 1, 0, 2)
+BLENDER_DENOISE = _parse_bool_env("BLENDER_DENOISE", True)
+BLENDER_THREADS = _parse_int_env("BLENDER_THREADS", 0, 0, 16)
+BLENDER_TEXTURE_LIMIT = _parse_texture_limit_env("BLENDER_TEXTURE_LIMIT", "OFF")
 PREVIEW_FILENAME_RE = re.compile(r"^preview_[0-9a-f]{12}\.png$")
 
 DEFAULT_CORS_ORIGINS = [
@@ -101,6 +140,11 @@ def health_check() -> dict[str, object]:
         "blender_available": Path(BLENDER_PATH).is_file(),
         "blender_resolution": BLENDER_RESOLUTION,
         "blender_samples": BLENDER_SAMPLES,
+        "blender_subsurf": BLENDER_SUBSURF,
+        "blender_asset_subdiv": BLENDER_ASSET_SUBDIV,
+        "blender_denoise": BLENDER_DENOISE,
+        "blender_threads": BLENDER_THREADS,
+        "blender_texture_limit": BLENDER_TEXTURE_LIMIT,
     }
 
 
@@ -195,9 +239,10 @@ def generate_preview(payload: PreviewRequest) -> dict[str, object]:
         filename = f"preview_{uuid.uuid4().hex[:12]}.png"
         output_path = GENERATED_RENDERS_DIR / filename
 
-        cmd = [
-            BLENDER_PATH,
-            "--background",
+        cmd = [BLENDER_PATH, "--background"]
+        if BLENDER_THREADS > 0:
+            cmd.extend(["-t", str(BLENDER_THREADS)])
+        cmd.extend([
             "--python",
             str(RENDER_SCRIPT_PATH),
             "--",
@@ -225,10 +270,18 @@ def generate_preview(payload: PreviewRequest) -> dict[str, object]:
             str(BLENDER_RESOLUTION),
             "--samples",
             str(BLENDER_SAMPLES),
+            "--subsurf",
+            str(BLENDER_SUBSURF),
+            "--asset-subdiv",
+            str(BLENDER_ASSET_SUBDIV),
+            "--texture-limit",
+            BLENDER_TEXTURE_LIMIT,
             "--with-eyes",
             "--output",
             str(output_path),
-        ]
+        ])
+        if not BLENDER_DENOISE:
+            cmd.append("--no-denoise")
 
         print(f"[INFO] Running Blender preview: {' '.join(cmd)}")
 

@@ -248,6 +248,30 @@ def parse_args() -> argparse.Namespace:
         help="Cycles render samples (default: 24).",
     )
     parser.add_argument(
+        "--subsurf",
+        type=int,
+        default=2,
+        help="Head subdivision render levels (default: 2; 0 disables Subsurf for low memory).",
+    )
+    parser.add_argument(
+        "--asset-subdiv",
+        type=int,
+        default=1,
+        help="Fitted asset subdivision levels (default: 1; 0 for low memory).",
+    )
+    parser.add_argument(
+        "--no-denoise",
+        action="store_true",
+        help="Disable Cycles OpenImageDenoise to reduce peak memory.",
+    )
+    parser.add_argument(
+        "--texture-limit",
+        type=str,
+        choices=["OFF", "128", "256", "512", "1024", "2048", "4096", "8192"],
+        default="OFF",
+        help="Cycles texture_limit_render cap (default: OFF).",
+    )
+    parser.add_argument(
         "--save-blend",
         type=str,
         default="",
@@ -439,7 +463,9 @@ def setup_camera(head_center: Vector, view: str = "front") -> bpy.types.Object:
     return cam_obj
 
 
-def add_fitted_eyes(human: bpy.types.Object, eye_material: str) -> bpy.types.Object:
+def add_fitted_eyes(
+    human: bpy.types.Object, eye_material: str, subdiv_levels: int = 1
+) -> bpy.types.Object:
     """Attach MPFB's official High-poly eyes asset fitted to the head eyelids."""
     eyes_map = AssetService.get_asset_list("eyes")
     eye_entry = eyes_map.get("High-poly") or eyes_map.get("Low-poly")
@@ -453,7 +479,7 @@ def add_fitted_eyes(human: bpy.types.Object, eye_material: str) -> bpy.types.Obj
         mhclo_path,
         human,
         asset_type="Eyes",
-        subdiv_levels=1,
+        subdiv_levels=max(0, subdiv_levels),
         material_type=mat_type,
         set_up_rigging=False,
         interpolate_weights=False,
@@ -479,17 +505,30 @@ def add_fitted_eyes(human: bpy.types.Object, eye_material: str) -> bpy.types.Obj
     return eyes_obj
 
 
-def configure_cycles(output_path: Path, resolution: int, samples: int) -> None:
+def configure_cycles(
+    output_path: Path,
+    resolution: int,
+    samples: int,
+    denoise: bool = True,
+    texture_limit: str = "OFF",
+) -> None:
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
     scene.cycles.samples = samples
     scene.cycles.use_adaptive_sampling = True
-    scene.cycles.use_denoising = True
-    try:
-        scene.cycles.denoiser = "OPENIMAGEDENOISE"
-    except Exception:
+    if denoise:
+        scene.cycles.use_denoising = True
+        try:
+            scene.cycles.denoiser = "OPENIMAGEDENOISE"
+        except Exception:
+            scene.cycles.use_denoising = False
+    else:
         scene.cycles.use_denoising = False
+
+    if texture_limit != "OFF":
+        scene.render.use_simplify = True
+        scene.cycles.texture_limit_render = texture_limit
 
     scene.render.resolution_x = resolution
     scene.render.resolution_y = resolution
@@ -507,7 +546,9 @@ def configure_cycles(output_path: Path, resolution: int, samples: int) -> None:
     scene.view_settings.exposure = -0.35
 
 
-def add_fitted_eyelashes(human: bpy.types.Object, gender: str) -> str | None:
+def add_fitted_eyelashes(
+    human: bpy.types.Object, gender: str, subdiv_levels: int = 1
+) -> str | None:
     """Attach MPFB eyelashes fitted to the upper/lower eyelids."""
     brows_map = AssetService.get_asset_list("eyelashes")
     preferred = "Eyelashes02" if gender == "feminine" else "Eyelashes01"
@@ -518,7 +559,7 @@ def add_fitted_eyelashes(human: bpy.types.Object, gender: str) -> str | None:
         entry["full_path"],
         human,
         asset_type="Eyelashes",
-        subdiv_levels=1,
+        subdiv_levels=max(0, subdiv_levels),
         material_type="MAKESKIN",
         set_up_rigging=False,
         interpolate_weights=False,
@@ -528,7 +569,9 @@ def add_fitted_eyelashes(human: bpy.types.Object, gender: str) -> str | None:
     return entry["full_path"]
 
 
-def add_fitted_eyebrows(human: bpy.types.Object, thickness: str) -> str | None:
+def add_fitted_eyebrows(
+    human: bpy.types.Object, thickness: str, subdiv_levels: int = 1
+) -> str | None:
     """Attach the matching MPFB eyebrow mesh asset fitted to the head."""
     label = EYEBROW_ASSET_MAP.get(thickness)
     if not label:
@@ -542,7 +585,7 @@ def add_fitted_eyebrows(human: bpy.types.Object, thickness: str) -> str | None:
         entry["full_path"],
         human,
         asset_type="Eyebrows",
-        subdiv_levels=1,
+        subdiv_levels=max(0, subdiv_levels),
         material_type="MAKESKIN",
         set_up_rigging=False,
         interpolate_weights=False,
@@ -595,6 +638,7 @@ def add_fitted_hair(
     hair_style: str,
     hair_length: str,
     hair_color: str,
+    subdiv_levels: int = 1,
 ) -> str | None:
     """Attach the matching MPFB hair mesh asset fitted to the head."""
     if hair_style == "bald" or (hair_style == "unspecified" and hair_length == "bald"):
@@ -627,7 +671,7 @@ def add_fitted_hair(
         entry["full_path"],
         human,
         asset_type="Hair",
-        subdiv_levels=1,
+        subdiv_levels=max(0, subdiv_levels),
         material_type="MAKESKIN",
         set_up_rigging=False,
         interpolate_weights=False,
@@ -684,9 +728,11 @@ def main() -> None:
     human.select_set(True)
     bpy.ops.object.shade_smooth()
 
-    subsurf = human.modifiers.new(name="Subsurf", type="SUBSURF")
-    subsurf.levels = 1
-    subsurf.render_levels = 2
+    subsurf_levels = max(0, min(3, int(args.subsurf)))
+    if subsurf_levels > 0:
+        subsurf = human.modifiers.new(name="Subsurf", type="SUBSURF")
+        subsurf.levels = min(1, subsurf_levels)
+        subsurf.render_levels = subsurf_levels
 
     # Lock camera & lighting anchor from the unmorphed default head for exact A/B alignment
     bpy.context.view_layer.update()
@@ -746,24 +792,35 @@ def main() -> None:
     setup_studio_skin_material(human, skin_tone=args.skin_tone)
     bpy.context.view_layer.update()
 
+    asset_subdiv = max(0, min(2, int(args.asset_subdiv)))
+
     if args.with_eyes:
-        add_fitted_eyes(human, args.eye_material)
-        add_fitted_eyelashes(human, args.gender)
+        add_fitted_eyes(human, args.eye_material, subdiv_levels=asset_subdiv)
+        add_fitted_eyelashes(human, args.gender, subdiv_levels=asset_subdiv)
 
     eyebrow_asset = None
     if args.eyebrow_thickness != "unspecified":
-        eyebrow_asset = add_fitted_eyebrows(human, args.eyebrow_thickness)
+        eyebrow_asset = add_fitted_eyebrows(
+            human, args.eyebrow_thickness, subdiv_levels=asset_subdiv
+        )
 
     hair_asset = add_fitted_hair(
         human,
         hair_style=args.hair_style,
         hair_length=args.hair_length,
         hair_color=args.hair_color,
+        subdiv_levels=asset_subdiv,
     )
 
     setup_world_and_lighting(head_center)
     setup_camera(head_center, view=args.view)
-    configure_cycles(output_path, args.resolution, args.samples)
+    configure_cycles(
+        output_path,
+        args.resolution,
+        args.samples,
+        denoise=not args.no_denoise,
+        texture_limit=args.texture_limit,
+    )
 
     print("=== MPFB POC RENDER ===")
     print(f"Base mesh: {os.path.join(LocationService.get_mpfb_data('3dobjs'), 'base.obj')}")
