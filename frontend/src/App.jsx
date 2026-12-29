@@ -14,7 +14,7 @@ function resolveApiBaseUrl() {
     window.location.hostname !== "localhost" &&
     window.location.hostname !== "127.0.0.1"
   ) {
-    return "https://facial-composite-backend-wato.onrender.com";
+    return "https://facial-composite-blender.onrender.com";
   }
   return "http://127.0.0.1:8000";
 }
