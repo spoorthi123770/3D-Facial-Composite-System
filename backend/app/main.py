@@ -47,6 +47,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
+    allow_origin_regex=r"^https://[a-zA-Z0-9-]+\.onrender\.com$",
     allow_credentials=False,
     allow_methods=["GET", "POST"],
     allow_headers=["*"],

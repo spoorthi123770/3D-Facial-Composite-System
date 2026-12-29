@@ -4,9 +4,22 @@ import GuidedFlow from "./GuidedFlow.jsx";
 import RiddleActivity from "./RiddleActivity.jsx";
 import SampleTests from "./SampleTests.jsx";
 
-const API_BASE_URL = (
-  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"
-).replace(/\/$/, "");
+function resolveApiBaseUrl() {
+  const envUrl = import.meta.env.VITE_API_URL;
+  if (envUrl && envUrl.trim()) {
+    return envUrl.trim().replace(/\/$/, "");
+  }
+  if (
+    typeof window !== "undefined" &&
+    window.location.hostname !== "localhost" &&
+    window.location.hostname !== "127.0.0.1"
+  ) {
+    return "https://facial-composite-backend-wato.onrender.com";
+  }
+  return "http://127.0.0.1:8000";
+}
+
+const API_BASE_URL = resolveApiBaseUrl();
 
 const HEALTH_POLL_INTERVAL_MS = 10000;
 const HEALTH_TIMEOUT_MS = 4000;
@@ -388,27 +401,47 @@ export default function App() {
         setSchema(data.schema);
       }
       if (data.attributes && typeof data.attributes === "object") {
-        setAttributes(data.attributes);
+        const normalized = {};
+        Object.entries(data.attributes).forEach(([key, raw]) => {
+          if (raw && typeof raw === "object") {
+            normalized[key] = {
+              key,
+              value: raw.value || "unspecified",
+              source: raw.source || "unspecified",
+              matched_phrase: raw.matched_phrase || "",
+              suggested_uncertainty_cue: raw.suggested_uncertainty_cue || null,
+            };
+          } else {
+            normalized[key] = {
+              key,
+              value: typeof raw === "string" && raw ? raw : "unspecified",
+              source: typeof raw === "string" && raw && raw !== "unspecified" ? "nlp_extracted" : "unspecified",
+              matched_phrase: "",
+              suggested_uncertainty_cue: null,
+            };
+          }
+        });
+        setAttributes(normalized);
         setNoseWidth(
-          data.attributes.nose_width
-            ? mapOptionToRenderValue(data.attributes.nose_width.value)
+          normalized.nose_width
+            ? mapOptionToRenderValue(normalized.nose_width.value)
             : 0.0
         );
         setJawWidth(
-          data.attributes.jaw_width
-            ? mapOptionToRenderValue(data.attributes.jaw_width.value)
+          normalized.jaw_width
+            ? mapOptionToRenderValue(normalized.jaw_width.value)
             : 0.0
         );
-        setPerceivedGender(data.attributes.perceived_gender?.value || "unspecified");
-        setFaceShape(data.attributes.face_shape?.value || "unspecified");
-        setFaceLength(data.attributes.face_length?.value || "unspecified");
+        setPerceivedGender(normalized.perceived_gender?.value || "unspecified");
+        setFaceShape(normalized.face_shape?.value || "unspecified");
+        setFaceLength(normalized.face_length?.value || "unspecified");
         setEyebrowThickness(
-          data.attributes.eyebrow_thickness?.value || "unspecified"
+          normalized.eyebrow_thickness?.value || "unspecified"
         );
-        setSkinTone(data.attributes.skin_tone?.value || "medium");
-        setHairStyle(data.attributes.hair_style?.value || "unspecified");
-        setHairLength(data.attributes.hair_length?.value || "unspecified");
-        setHairColor(data.attributes.hair_color?.value || "unspecified");
+        setSkinTone(normalized.skin_tone?.value || "medium");
+        setHairStyle(normalized.hair_style?.value || "unspecified");
+        setHairLength(normalized.hair_length?.value || "unspecified");
+        setHairColor(normalized.hair_color?.value || "unspecified");
       }
       setExtractedKeys(Array.isArray(data.extracted_keys) ? data.extracted_keys : []);
       setHasExtracted(true);

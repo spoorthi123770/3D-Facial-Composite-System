@@ -122,7 +122,8 @@ export default function CompositeFlow({
 
         {connectionState === "offline" && (
           <p className="controls-hint">
-            Start the FastAPI backend on port 8000 to enable feature extraction.
+            Backend is currently offline. Wait for the health check to connect
+            to enable feature extraction.
           </p>
         )}
 
@@ -150,7 +151,7 @@ export default function CompositeFlow({
           <div className="inline-empty">
             {connectionState === "connected"
               ? "Click Extract Features above to load the attribute schema."
-              : "Connect the backend on port 8000 to load the attribute schema."}
+              : "Connect to the backend to load the attribute schema."}
           </div>
         ) : (
           <div className="attr-groups">

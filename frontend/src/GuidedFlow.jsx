@@ -280,6 +280,31 @@ export default function GuidedFlow({
               </div>
             )}
 
+            {hasExtracted && (
+              <div className="attr-group-card">
+                <div className="attr-group-header">
+                  <h3 className="attr-group-title">Extracted Attributes</h3>
+                  <span className="extract-summary-pill">
+                    {extractedKeys.length} matched
+                  </span>
+                </div>
+                {specifiedAttributes.length === 0 ? (
+                  <p className="field-hint">
+                    No specific facial attributes matched. You can select them
+                    manually on the next step.
+                  </p>
+                ) : (
+                  <div className="certainty-legend">
+                    {specifiedAttributes.map((item) => (
+                      <span key={item.key} className="extract-summary-pill">
+                        {item.label}: {formatLabel(item.entry.value)}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="button-row">
               <button
                 type="button"
