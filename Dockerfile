@@ -38,7 +38,7 @@ RUN curl -fsSL "https://download.blender.org/release/Blender4.2/blender-${BLENDE
 # 3. Install MPFB 2.0.18 from official Blender Extensions platform + MakeHuman CC0 assets
 RUN /opt/blender/blender --background --command extension repo-add blender_org --clear-all \
       --url "https://extensions.blender.org/api/v1/extensions/" \
-    && /opt/blender/blender --background --command extension install -s -e mpfb \
+    && /opt/blender/blender --background --online-mode --command extension install -s -e mpfb \
     && curl -fsSL "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip" -o /tmp/mh_assets.zip \
     && mkdir -p /root/.config/blender/4.2/extensions/.user/blender_org/mpfb/data \
     && unzip -q /tmp/mh_assets.zip "eyes/*" "eyebrows/*" "eyelashes/*" "hair/*" \
